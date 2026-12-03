@@ -1,0 +1,91 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as g from '../js/game.js';
+import { fresh, load, save, parseBackup } from '../js/store.js';
+
+const habit = (over = {}) => ({ id: 'h1', name: 'Run', tagId: 't1', schedule: { type: 'daily', days: [], perWeek: 3 }, target: 1, xp: 10, createdAt: new Date(2026, 0, 1).toISOString(), ...over });
+
+test('dates stay on the local calendar across month ends and DST', () => {
+  assert.equal(g.addDays('2026-01-31', 1), '2026-02-01');
+  assert.equal(g.addDays('2026-03-08', 1), '2026-03-09'); // US DST change
+  assert.equal(g.addDays('2026-11-01', -1), '2026-10-31');
+  assert.equal(g.weekStart('2026-12-03'), '2026-11-30'); // Thursday -> Monday
+});
+
+test('level curve: starts at 50, each level costs more, caps at 99', () => {
+  assert.deepEqual(g.levelInfo(0), { level: 50, into: 0, need: 40, pct: 0 });
+  assert.equal(g.levelInfo(40).level, 51);
+  assert.equal(g.levelInfo(39).level, 50);
+  assert.equal(g.levelInfo(40 + 44).level, 52);
+  assert.equal(g.levelInfo(1e9).level, 99);
+  assert.equal(g.levelInfo(1e9).pct, 1);
+  assert.equal(g.tierLabel(50), 'Rookie I');
+  assert.equal(g.tierLabel(67), 'Gold III');
+  assert.equal(g.tierLabel(99), 'Legend V');
+});
+
+test('tapping a habit awards once at target and undo removes the XP', () => {
+  const s = fresh(); const h = habit({ target: 2 });
+  assert.equal(g.tapHabit(s, h, '2026-12-03'), 0);
+  assert.equal(g.tapHabit(s, h, '2026-12-03'), 10);
+  assert.equal(g.totalXp(s), 10);
+  assert.ok(g.doneOn(s, h, '2026-12-03'));
+  assert.equal(g.tapHabit(s, h, '2026-12-03'), -10);
+  assert.equal(g.totalXp(s), 0);
+  assert.equal(g.countOn(s, h, '2026-12-03'), 0);
+});
+
+test('award is idempotent per source, ref and day', () => {
+  const s = fresh();
+  assert.equal(g.award(s, 'journal', 'journal', 15, '2026-12-03'), 15);
+  assert.equal(g.award(s, 'journal', 'journal', 15, '2026-12-03'), 0);
+  assert.equal(g.award(s, 'journal', 'journal', 15, '2026-12-04'), 15);
+});
+
+test('habit streak skips unscheduled days and an unfinished today', () => {
+  const s = fresh(); const h = habit({ schedule: { type: 'days', days: [1, 3, 5] } }); // Mon Wed Fri
+  for (const k of ['2026-11-23', '2026-11-25', '2026-11-27', '2026-11-30', '2026-12-02']) g.tapHabit(s, h, k);
+  assert.equal(g.habitStreak(s, h, '2026-12-03'), 5); // Thu not scheduled
+  assert.equal(g.habitStreak(s, h, '2026-12-04'), 5); // Fri not done yet, still 5
+  assert.equal(g.habitStreak(s, h, '2026-12-05'), 0); // Fri missed
+});
+
+test('weekly habit streak counts weeks meeting the target', () => {
+  const s = fresh(); const h = habit({ schedule: { type: 'weekly', days: [], perWeek: 2 } });
+  for (const k of ['2026-11-17', '2026-11-19', '2026-11-24', '2026-11-26', '2026-12-01']) g.tapHabit(s, h, k);
+  assert.equal(g.habitStreak(s, h, '2026-12-03'), 2); // this week 1/2 does not break it
+});
+
+test('overall streak and completion', () => {
+  const s = fresh(); const h = habit();
+  for (const k of ['2026-11-30', '2026-12-01', '2026-12-02']) g.tapHabit(s, h, k);
+  assert.equal(g.overallStreak(s, '2026-12-03'), 3);
+  assert.equal(g.overallStreak(s, '2026-12-04'), 0);
+  const c = g.completion(s, { ...h, createdAt: new Date(2026, 10, 30).toISOString() }, 30, '2026-12-03');
+  assert.deepEqual([c.done, c.due], [3, 4]);
+});
+
+test('level history ends at the current level', () => {
+  const s = fresh(); g.award(s, 'x', 'a', 100, '2026-12-01');
+  const hist = g.levelHistory(s, 5, '2026-12-03');
+  assert.equal(hist.length, 5);
+  assert.equal(hist[0].level, 50);
+  assert.equal(hist.at(-1).level, g.levelInfo(100).level);
+});
+
+test('quit timer best run and durations', () => {
+  const q = { startAt: '2026-11-01T00:00:00Z', relapses: ['2026-11-11T00:00:00Z'] };
+  assert.equal(g.bestRun(q, Date.parse('2026-11-12T00:00:00Z')), 10 * 864e5);
+  assert.equal(g.duration(90 * 60000), '1h 30m');
+  assert.equal(g.duration(26 * 3600000), '1d 2h');
+});
+
+test('store round-trips and rejects bad backups', () => {
+  const mem = new Map(); const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const s = fresh(); s.profile.name = 'Z'; save(s, storage);
+  assert.equal(load(storage).profile.name, 'Z');
+  mem.set('ember.v1', '{broken'); assert.equal(load(storage).profile.name, '');
+  assert.throws(() => parseBackup('nope'));
+  assert.throws(() => parseBackup('{"v":2}'));
+  assert.equal(parseBackup(JSON.stringify(s)).profile.name, 'Z');
+});
