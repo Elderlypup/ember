@@ -161,3 +161,21 @@ export function duration(ms) {
   const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m}m`;
 }
+
+// ---- reminders as a calendar file: iOS Calendar fires the alerts, no server needed ----
+const icsText = (t) => String(t).replace(/[\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, '\\n');
+const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+export function remindersIcs(habits, now = new Date()) {
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const day = dkey(now).replace(/-/g, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ember//Habit reminders//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Ember'];
+  for (const h of habits) {
+    if (h.archived || !/^\d\d:\d\d$/.test(h.remindAt || '')) continue;
+    const rule = h.schedule.type === 'days' && h.schedule.days.length ? `FREQ=WEEKLY;BYDAY=${h.schedule.days.map((d) => BYDAY[d]).join(',')}` : 'FREQ=DAILY';
+    lines.push('BEGIN:VEVENT', `UID:ember-${h.id}@ember.local`, `DTSTAMP:${stamp}`, `DTSTART:${day}T${h.remindAt.replace(':', '')}00`, 'DURATION:PT5M',
+      `RRULE:${rule}`, `SUMMARY:${icsText(`${h.emoji || ''} ${h.name}`.trim())}`, 'TRANSP:TRANSPARENT',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(h.name)}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n') + '\r\n';
+}

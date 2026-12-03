@@ -1,0 +1,64 @@
+feature,area,priority,original,clone,notes
+Onboarding quiz on struggles and focus areas,onboarding,must,yes,yes,"S02; shorten it - long quiz is a top complaint; 3-step setup: name, areas, starter habits. Short on purpose (the long quiz is a top complaint)"
+Personal plan / results screen after the quiz,onboarding,should,yes,skip,its job is the pre-paywall hook; no paywall here
+Commitment contract to sign,onboarding,could,yes,skip,pre-paywall hook; personal app
+Sign in with Apple / Google / email,onboarding,must,yes,skip,one person on one phone; no accounts
+Paywall with yearly and lifetime plans,payments,must,yes,skip,"personal app, free"
+Restore purchases,payments,must,yes,skip,no purchases
+Exit-intent discount offer,payments,could,yes,skip,no purchases
+Web checkout via Stripe,payments,could,yes,skip,no purchases
+Home today list with habits and to-dos,habits,must,yes,yes,S07
+Create / edit / delete habit with tag and schedule,habits,must,yes,yes,S08; daily / some days / x per week
+Habit target amount and unit (e.g. 3 mi),habits,should,yes,yes,S07 Run row; counted taps toward a daily target
+Custom XP value per habit,habits,should,yes,yes,dev reply Aug 2025; 5/10/20/30/50
+Habit reminders (notifications),habits,must,yes,partial,inferred; Play review says it reminds a lot; per-habit reminder time exported to iOS Calendar as repeating events with alerts; web apps cannot send their own alerts without a server
+Smart habits,habits,could,yes,no,changelog 1.3.4; meaning unknown; behaviour unknown from public sources
+Custom tags with colours,habits,must,yes,yes,description; S07 chips; called areas
+One-tap complete with undo,habits,must,yes,yes,F03
+Week date strip to view and edit past days,habits,must,yes,yes,S07; future days read-only
+To-do tasks (one-off),habits,must,yes,yes,terms 2; S07 To-Do; overdue carry over to today
+Streak counter,progress,must,yes,yes,S07 S11; overall and per habit
+Per-habit heatmap with completion %,progress,must,yes,yes,S11; 17 weeks
+XP awarded for habits / tasks / goals / reflections,gamification,must,yes,yes,"ios-06 caption; plus focus, breathing, affirmations, workouts"
+OVR level ring with XP to next level,gamification,must,yes,yes,"S07 S12; own curve, levels 50-99"
+Rank tiers with divisions and rank ladder,gamification,must,yes,yes,S13; rename tiers; own tier names
+"Rank percentile (""Only 1.5%"")",gamification,should,yes,skip,needs other users
+Level-up / rank-up celebration,gamification,should,yes,yes,inferred
+Attributes (Focus / Fitness etc.),gamification,could,yes,yes,"S12; changelog 1.4.1; one per area, from 30-day XP"
+Badges,gamification,could,yes,no,changelog 1.4.5
+OVR history line chart,progress,could,no,yes,requested in a top review; not in original; 30-day level chart
+Goals with target date and % progress,goals,must,yes,yes,S09 S10
+Goal photos,goals,should,yes,no,terms 2
+Quit-habit timers with relapse log,habits,should,yes,yes,description; best run kept
+Daily journaling (reflections),mindfulness,should,yes,yes,S22 S23; fix long-entry bug; past entries readable in full (original bug)
+Focus mode timer,mindfulness,should,yes,yes,S22 S24; survives backgrounding
+Breathing exercises,mindfulness,should,yes,yes,S25; box and 4-7-8
+Affirmations session,mindfulness,should,yes,yes,S26; write own content; own lines
+Daily quote,mindfulness,could,yes,yes,S27; own or public-domain quotes; public-domain quotes
+AI motivation coach chat,ai,should,yes,yes,S28; needs crisis-language handling; uses your own Anthropic key; crisis text shows 988 first
+Screen Time app blocking (schedules / limits),focus,should,yes,no,S30; iOS FamilyControls entitlement; Android AccessibilityService; native-only API (FamilyControls); not possible in a web app
+Home-screen widgets,platform,should,yes,no,changelog 1.3.3; native only
+Dark / light mode,platform,should,yes,yes,changelog 1.4.1; follows iOS appearance
+Apple Health integration,health,could,yes,no,changelog 1.4.1; native only
+Calorie and macro tracking,health,should,yes,yes,S14 S15
+Food search database,health,should,yes,partial,use USDA FDC or Open Food Facts; recent foods one-tap; no searchable database
+Workout logging with routines,fitness,should,yes,yes,S16 S17 S18
+Exercise library with equipment filter,fitness,should,yes,partial,"S17; own images; 37 exercises with search; no equipment filter, no images"
+Muscle rank body map,fitness,could,yes,partial,"S16; own illustration; muscle levels as a list, no body drawing"
+Community forum: posts / comments / upvotes,community,should,yes,skip,single user
+Anonymous posting,community,should,yes,skip,single user
+Report and block,community,must,no,skip,no community
+Community sort (Top) and search,community,could,yes,skip,single user
+Public profiles with rank and badges,social,should,yes,skip,single user
+League leaderboard,social,could,yes,skip,single user
+Seasons,social,could,yes,skip,single user
+Duos and Squads,social,could,yes,skip,single user
+Settings: notifications / theme / subscription,settings,must,yes,yes,"S35; name, food targets, coach key, reminders"
+Delete account,settings,must,yes,yes,site footer; App Store requirement; erase everything
+16 languages,platform,could,yes,no,store metadata; English only
+Calendar / daily-monthly planner,habits,could,no,no,requested in a 4-star review; not in original; asked for in reviews
+Lock In name / logo / OVR branding / rank art,brand,skip,yes,skip,owned by Omega Labs - rebrand
+Their community members and posts,community,skip,yes,skip,the network is not part of the product
+Affirmation / quote / prompt / quiz copy,content,skip,yes,skip,their text - write your own
+Exercise images and body-map art,fitness,skip,yes,skip,likely licensed - commission or license your own
+Their food database,health,skip,yes,skip,licensed data - use an open dataset

@@ -292,3 +292,18 @@ test('@a11y every screen passes axe (serious and critical)', async ({ page }) =>
     await axe(page);
   }
 });
+
+test('F02-H2 reminder time exports as a calendar file', async ({ page }) => {
+  await open(page, seeded());
+  await page.getByText('Run', { exact: true }).click();
+  await page.getByLabel('Reminder time (optional)').fill('07:30');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.goto('/#today/settings');
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Add reminders to Calendar' }).click();
+  const d = await dl;
+  expect(d.suggestedFilename()).toBe('ember-reminders.ics');
+  const text = (await import('node:fs')).readFileSync(await d.path(), 'utf8');
+  expect(text).toContain('T073000');
+  expect(text).toContain('SUMMARY:🏃 Run');
+});

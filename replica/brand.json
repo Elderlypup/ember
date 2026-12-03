@@ -1,0 +1,6 @@
+{
+  "name": "Ember",
+  "avoid": ["Lock In", "LockIn", "Lock-In", "trylockin", "Omega Labs", "OVR"],
+  "domains": ["trylockin.app"],
+  "colors": ["#7c5cff", "#6b4eff", "#1a1550"]
+}

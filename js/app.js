@@ -204,6 +204,7 @@ function habitSheet(id) {
       <label class="perweek"><span>Times per week</span><input type="number" name="perWeek" min="1" max="7" inputmode="numeric" value="${h.schedule.perWeek || 3}"></label></fieldset>
     <div class="two"><label class="field"><span>Times per day</span><input type="number" name="target" min="1" max="100" inputmode="numeric" value="${h.target || 1}"></label>
       <label class="field"><span>Unit (optional)</span><input name="unit" maxlength="16" value="${esc(h.unit || '')}" placeholder="glasses"></label></div>
+    <label class="field"><span>Reminder time (optional)</span><input type="time" name="remindAt" value="${esc(h.remindAt || '')}"></label>
     <fieldset class="field"><legend>XP when done</legend><div class="seg">${[5, 10, 20, 30, 50].map((v) => `<label><input type="radio" name="xp" value="${v}" ${(h.xp || 10) === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>
       <small class="muted">Harder habits deserve more.</small></fieldset>
     <button class="btn primary big">${isNew ? 'Add habit' : 'Save'}</button>
@@ -410,6 +411,9 @@ function settingsSheet() {
     <h3>Coach</h3><label class="field"><span>Anthropic API key (optional)</span><input name="apiKey" type="password" autocomplete="off" spellcheck="false" value="${esc(p.apiKey)}" placeholder="sk-ant-…"></label>
     <p class="fine">Stored only on this phone and sent only to Anthropic when you message the coach. Usage is billed to your Anthropic account.</p>
     <button class="btn primary big">Save settings</button></form>
+  <section class="sec"><h3>Reminders</h3>
+    <p class="fine">${s.habits.filter((h) => !h.archived && h.remindAt).length} habits have a reminder time. iPhone web apps can't send their own alerts, so Ember puts them in your Calendar instead: tap below, open the file, then “Add All”. Do it again after changing times. Remove old ones by deleting the “Ember” events in Calendar.</p>
+    <button class="btn" data-a="reminders" ${s.habits.some((h) => !h.archived && h.remindAt) ? '' : 'disabled'}>Add reminders to Calendar</button></section>
   <section class="sec"><h3>Your data</h3>
     <p class="fine">Everything lives on this phone, inside the Home Screen app. Removing the app from your Home Screen deletes it, so export a backup now and then.${since == null ? ' <b>No backup yet.</b>' : ` Last backup ${since === 0 ? 'today' : `${since} day${since > 1 ? 's' : ''} ago`}.`}</p>
     <div class="row-btns"><button class="btn" data-a="export">Export backup</button><label class="btn file">Import backup<input type="file" accept="application/json,.json" data-import hidden></label></div>
@@ -485,6 +489,16 @@ function startRun(kind, steps, onDone) {
 }
 function stopRun() { if (ui.run) clearTimeout(ui.run.timer); ui.run = null; }
 
+// Hand a file to the iOS share sheet, or download it where sharing files isn't supported.
+async function sendFile(text, name, type, title) {
+  const blob = new Blob([text], { type }), file = new File([blob], name, { type });
+  try {
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title });
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+    return true;
+  } catch (e) { if (e?.name !== 'AbortError') toast(`Couldn't export ${title.toLowerCase()}.`, 'bad'); return false; }
+}
+
 // ---------- actions ----------
 const A = {
   go: (d) => go(d.h),
@@ -547,14 +561,11 @@ const A = {
   'run-stop': () => { stopRun(); render(); },
   'coach-clear': () => { if (!armed('coach-clear')) return; s.coach = []; ui.coachError = ''; commit(); },
   export: async () => {
-    const blob = new Blob([JSON.stringify(s, null, 1)], { type: 'application/json' }), name = `ember-backup-${dkey()}.json`;
-    const file = new File([blob], name, { type: 'application/json' });
-    try {
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'Ember backup' });
-      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+    if (await sendFile(JSON.stringify(s, null, 1), `ember-backup-${dkey()}.json`, 'application/json', 'Ember backup')) {
       s.profile.lastBackup = new Date().toISOString(); commit(); toast('Backup ready. Save it to Files or iCloud.');
-    } catch (e) { if (e?.name !== 'AbortError') toast("Couldn't export the backup.", 'bad'); }
+    }
   },
+  reminders: () => sendFile(g.remindersIcs(s.habits), 'ember-reminders.ics', 'text/calendar', 'Ember reminders'),
   reset: () => { if (!armed('reset')) return; s = fresh(); ui.onboard = { step: 0, areas: [] }; save(s); go('today'); render(); },
 };
 
@@ -581,7 +592,7 @@ const F = {
       tagId = t.id;
     }
     const type = fd.get('type'), days = fd.getAll('days').map(Number);
-    const data = { name, emoji: fd.get('emoji') || '✅', tagId, schedule: { type: type === 'days' && !days.length ? 'daily' : type, days, perWeek: Math.min(7, Math.max(1, num(fd.get('perWeek'), 3))) }, target: Math.min(100, Math.max(1, Math.round(num(fd.get('target'), 1)))), unit: fd.get('unit').trim(), xp: num(fd.get('xp'), 10) };
+    const data = { name, emoji: fd.get('emoji') || '✅', tagId, schedule: { type: type === 'days' && !days.length ? 'daily' : type, days, perWeek: Math.min(7, Math.max(1, num(fd.get('perWeek'), 3))) }, target: Math.min(100, Math.max(1, Math.round(num(fd.get('target'), 1)))), unit: fd.get('unit').trim(), xp: num(fd.get('xp'), 10), remindAt: fd.get('remindAt') || '' };
     const h = s.habits.find((x) => x.id === form.dataset.id);
     if (h) Object.assign(h, data); else s.habits.push({ id: g.uid(), ...data, archived: false, createdAt: new Date().toISOString() });
     close(); commit(); toast(h ? 'Saved' : 'Habit added');

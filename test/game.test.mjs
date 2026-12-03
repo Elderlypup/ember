@@ -89,3 +89,16 @@ test('store round-trips and rejects bad backups', () => {
   assert.throws(() => parseBackup('{"v":2}'));
   assert.equal(parseBackup(JSON.stringify(s)).profile.name, 'Z');
 });
+
+test('reminder calendar: one event per habit with a time, escaped, right repeat rule', () => {
+  const ics = g.remindersIcs([
+    habit({ id: 'a', name: 'Read; then sleep, ok', remindAt: '21:30' }),
+    habit({ id: 'b', name: 'Gym', remindAt: '07:05', schedule: { type: 'days', days: [1, 3, 5] } }),
+    habit({ id: 'c', name: 'No time' }),
+    habit({ id: 'd', name: 'Gone', remindAt: '08:00', archived: true }),
+  ], new Date(2026, 11, 3, 12));
+  assert.equal(ics.match(/BEGIN:VEVENT/g).length, 2);
+  assert.ok(ics.includes('DTSTART:20261203T213000\r\nDURATION:PT5M\r\nRRULE:FREQ=DAILY\r\nSUMMARY:Read\\; then sleep\\, ok\r\n'));
+  assert.match(ics, /RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR/);
+  assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
+});
