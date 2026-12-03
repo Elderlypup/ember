@@ -2,7 +2,7 @@
 // so a new deploy shows up on the next launch with no version bumps needed.
 const CACHE = 'ember-v1';
 const FILES = ['./', 'index.html', 'tokens.css', 'styles.css', 'manifest.webmanifest',
-  'js/app.js', 'js/store.js', 'js/game.js', 'js/content.js', 'js/coach.js',
+  'js/app.js', 'js/store.js', 'js/game.js', 'js/content.js', 'js/coach.js', 'js/tree.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

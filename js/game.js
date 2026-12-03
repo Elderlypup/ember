@@ -65,7 +65,10 @@ export function tapHabit(s, h, k) {
   const c = logs[k] || 0;
   if (c >= target) { delete logs[k]; return -revoke(s, 'habit', h.id, k); }
   logs[k] = c + 1;
-  return logs[k] >= target ? award(s, 'habit', h.id, h.xp || 10, k, h.tagId) : 0;
+  if (logs[k] < target) return 0;
+  // filling in a past day takes back its penalty (settleMisses re-adds it if undone)
+  revoke(s, 'miss', h.id, k); revoke(s, 'miss', h.id, addDays(weekStart(k), 6));
+  return award(s, 'habit', h.id, h.xp || 10, k, h.tagId);
 }
 
 export function habitStreak(s, h, today = dkey()) {
@@ -87,9 +90,42 @@ export function habitStreak(s, h, today = dkey()) {
   return n;
 }
 
+// ---- missed work costs XP ----
+// A scheduled habit not done by the end of its day loses its XP value; a weekly habit loses it for
+// each session short at the end of the week; a to-do loses XP.task for each day it sits overdue.
+// Only days from profile.penaltyFrom on count, so old history is never charged.
+// shortcut: re-checks only the last MISS_WINDOW days, so a schedule edit can't rewrite older misses.
+export const MISS_WINDOW = 28;
+export function settleMisses(s, today = dkey()) {
+  if (!s.profile.penaltyFrom) return 0;
+  const floor = [s.profile.penaltyFrom, addDays(today, -MISS_WINDOW)].sort()[1];
+  const have = new Set(s.xp.filter((e) => e.source === 'miss').map((e) => `${e.refId}|${e.date}`));
+  let lost = 0;
+  const hit = (refId, date, amount, tagId = null) => {
+    if (amount <= 0 || have.has(`${refId}|${date}`)) return;
+    s.xp.push({ id: uid(), at: new Date().toISOString(), date, amount: -amount, source: 'miss', refId, tagId });
+    lost += amount;
+  };
+  for (const h of s.habits) {
+    if (h.archived) continue;
+    const from = [floor, createdKey(h)].sort()[1], xp = h.xp || 10;
+    if (h.schedule.type === 'weekly') {
+      let w = weekStart(from); if (w < from) w = addDays(w, 7); // only whole weeks
+      for (; addDays(w, 6) < today; w = addDays(w, 7)) hit(h.id, addDays(w, 6), Math.max(0, (h.schedule.perWeek || 1) - weekCount(s, h, w)) * xp, h.tagId);
+    } else {
+      for (let k = from; k < today; k = addDays(k, 1)) if (isScheduled(h, k) && !doneOn(s, h, k)) hit(h.id, k, xp, h.tagId);
+    }
+  }
+  for (const t of s.tasks) {
+    const end = t.doneAt ? [t.doneDate, today].sort()[0] : today;
+    for (let k = [floor, t.date].sort()[1]; k < end; k = addDays(k, 1)) hit(t.id, k, XP.task);
+  }
+  return lost;
+}
+
 // Days with any XP earned, counted back from today (an empty today doesn't break it).
 export function overallStreak(s, today = dkey()) {
-  const days = new Set(s.xp.map((e) => e.date));
+  const days = new Set(s.xp.filter((e) => e.amount > 0).map((e) => e.date));
   let k = days.has(today) ? today : addDays(today, -1), n = 0;
   while (days.has(k)) { n++; k = addDays(k, -1); }
   return n;
@@ -113,7 +149,7 @@ export function completion(s, h, days, today = dkey()) {
 export function attributes(s, today = dkey()) {
   const from = addDays(today, -29);
   return s.tags.map((t) => {
-    const xp30 = s.xp.filter((e) => e.tagId === t.id && e.date >= from).reduce((a, e) => a + e.amount, 0);
+    const xp30 = Math.max(0, s.xp.filter((e) => e.tagId === t.id && e.date >= from).reduce((a, e) => a + e.amount, 0));
     return { tag: t, xp30, score: Math.min(MAX_LEVEL, MIN_LEVEL + Math.floor(Math.sqrt(xp30))) };
   });
 }

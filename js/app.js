@@ -2,6 +2,7 @@ import { load, save, fresh, parseBackup } from './store.js';
 import * as g from './game.js';
 import { AREAS, TAG_COLORS, EMOJI, PROMPTS, AFFIRMATIONS, QUOTES, MUSCLES, EXERCISES, BREATHS, daily } from './content.js';
 import { askCoach, CRISIS } from './coach.js';
+import { treeSvg, STAGES, stageOf, BLOSSOM_AT, EMBER_AT } from './tree.js';
 
 const { dkey, addDays, parseKey, levelInfo, tierOf, tierLabel, totalXp, award, revoke } = g;
 let s = load();
@@ -34,6 +35,7 @@ const P = {
 const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 
 function commit() {
+  g.settleMisses(s); // e.g. a past day was un-ticked
   try { save(s); } catch { toast("Couldn't save: this phone's storage for Ember is full.", 'bad'); }
   render();
 }
@@ -79,7 +81,7 @@ const dangerBtn = (key, label, attrs) =>
   `<button class="btn danger ${ui.armed === key ? 'armed' : ''}" ${attrs}>${ui.armed === key ? 'Tap again to confirm' : label}</button>`;
 
 // ---------- routing ----------
-const TABS = { today: 'Today', progress: 'Progress', health: 'Health', mind: 'Mind', rank: 'Rank' };
+const TABS = { today: 'Today', grow: 'Grow', progress: 'Progress', health: 'Health', mind: 'Mind', rank: 'Rank' };
 function route() {
   const [tab, sheetName, id] = location.hash.slice(1).split('/');
   return { tab: TABS[tab] ? tab : 'today', sheet: sheetName || null, id: id || null };
@@ -180,7 +182,7 @@ function todayView() {
   <section class="sec"><div class="sec-h"><h2>To-dos</h2></div>
     <ul class="list">${tasks.map((x) => `<li class="row task ${x.doneAt ? 'done' : ''}">
       <button class="check sm ${x.doneAt ? 'on' : ''}" data-a="task" data-id="${x.id}" aria-pressed="${!!x.doneAt}" aria-label="${x.doneAt ? 'Undo' : 'Done'}: ${esc(x.title)}" ${k > today ? 'disabled' : ''}>${icon('check')}</button>
-      <span class="row-text"><span class="row-title">${esc(x.title)}</span>${x.date < k && !x.doneAt ? `<span class="row-sub late">From ${esc(dayLabel(x.date))}</span>` : ''}</span>
+      <span class="row-text"><span class="row-title">${esc(x.title)}</span>${x.date < k && !x.doneAt ? `<span class="row-sub late">From ${esc(dayLabel(x.date))} · −${g.XP.task} XP a day</span>` : ''}</span>
       <button class="icon-btn quiet" data-a="task-del" data-id="${x.id}" aria-label="Delete ${esc(x.title)}">${icon('x')}</button></li>`).join('')}</ul>
     <form data-f="task-add" class="inline-add"><label class="sr" for="task-in">New to-do</label><input id="task-in" name="title" maxlength="120" placeholder="Add a to-do for ${esc(dayLabel(k).toLowerCase())}" autocomplete="off"><button class="btn" aria-label="Add to-do">${icon('plus')}</button></form>
   </section>`;
@@ -206,7 +208,7 @@ function habitSheet(id) {
       <label class="field"><span>Unit (optional)</span><input name="unit" maxlength="16" value="${esc(h.unit || '')}" placeholder="glasses"></label></div>
     <label class="field"><span>Reminder time (optional)</span><input type="time" name="remindAt" value="${esc(h.remindAt || '')}"></label>
     <fieldset class="field"><legend>XP when done</legend><div class="seg">${[5, 10, 20, 30, 50].map((v) => `<label><input type="radio" name="xp" value="${v}" ${(h.xp || 10) === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>
-      <small class="muted">Harder habits deserve more.</small></fieldset>
+      <small class="muted">Harder habits deserve more. Miss a scheduled day and you lose the same amount.</small></fieldset>
     <button class="btn primary big">${isNew ? 'Add habit' : 'Save'}</button>
     ${isNew ? '' : dangerBtn('del-habit', 'Delete habit', `type="button" data-a="habit-del" data-id="${h.id}"`)}
     ${isNew ? '' : '<p class="fine">Deleting keeps its history and the XP you earned.</p>'}
@@ -268,7 +270,8 @@ function historyChart() {
 function rankView() {
   const total = totalXp(s), li = levelInfo(total), t = tierOf(li.level), attrs = g.attributes(s);
   const recent = s.xp.slice(-8).reverse();
-  const label = (e) => ({ habit: s.habits.find((h) => h.id === e.refId)?.name, task: s.tasks.find((x) => x.id === e.refId)?.title, goal: s.goals.find((x) => x.id === e.refId)?.title, journal: 'Reflection', focus: 'Focus session', breathe: 'Breathing', affirm: 'Affirmations', workout: 'Workout' })[e.source] || e.source;
+  const label = (e) => ({ habit: s.habits.find((h) => h.id === e.refId)?.name, task: s.tasks.find((x) => x.id === e.refId)?.title, goal: s.goals.find((x) => x.id === e.refId)?.title, journal: 'Reflection', focus: 'Focus session', breathe: 'Breathing', affirm: 'Affirmations', workout: 'Workout',
+    miss: `Missed: ${s.habits.find((h) => h.id === e.refId)?.name || s.tasks.find((x) => x.id === e.refId)?.title || 'deleted item'}` })[e.source] || e.source;
   return `${header('Rank')}
   <section class="card rank-hero"><p class="muted">Level</p><p class="display">${li.level}</p><p class="tier t${t.index} lg">${esc(tierLabel(li.level))}</p>
     ${bar(li.pct, 'xpbar')}<p class="muted">${li.need ? `${li.into} / ${li.need} XP to level ${li.level + 1}` : 'Max level reached'} · ${total.toLocaleString()} XP total</p></section>
@@ -276,7 +279,30 @@ function rankView() {
   <section class="sec"><h2>Attributes</h2>${attrs.length ? `<ul class="attrs">${attrs.map((a) => `<li><span>${esc(a.tag.name)}</span>${bar((a.score - 50) / 49)}<b>${a.score}</b></li>`).join('')}</ul><p class="fine">Each area's score comes from the XP it earned in the last 30 days.</p>` : empty('Add areas to your habits to see attributes.')}</section>
   <section class="sec"><h2>Ladder</h2><ol class="ladder">${g.TIERS.map((name, i) => { const start = 50 + i * 5;
     return `<li class="${i === t.index ? 'cur' : i < t.index ? 'past' : ''}"><span class="gem t${i}" aria-hidden="true"></span><span><b>${name}</b><small>Levels ${start}–${start + 4}</small></span>${i === t.index ? '<span class="pill">You</span>' : i < t.index ? icon('check') : ''}</li>`; }).reverse().join('')}</ol></section>
-  <section class="sec"><h2>Recent XP</h2>${recent.length ? `<ul class="plain">${recent.map((e) => `<li><span>${esc(label(e))}</span><span class="muted">${esc(dayLabel(e.date))}</span><b class="xp">+${e.amount}</b></li>`).join('')}</ul>` : empty('Tick off a habit to earn your first XP.')}</section>`;
+  <section class="sec"><h2>Recent XP</h2>${recent.length ? `<ul class="plain">${recent.map((e) => `<li><span>${esc(label(e))}</span><span class="muted">${esc(dayLabel(e.date))}</span><b class="${e.amount < 0 ? 'bad' : 'xp'}">${e.amount < 0 ? '−' : '+'}${Math.abs(e.amount)}</b></li>`).join('')}</ul>` : empty('Tick off a habit to earn your first XP.')}</section>`;
+}
+
+// ---------- Grow ----------
+function growView() {
+  const today = dkey(), li = levelInfo(totalXp(s)), stage = stageOf(li.level), week = addDays(today, -6);
+  const recent = s.xp.filter((e) => e.date >= week);
+  const earned = recent.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0);
+  const lost = -recent.filter((e) => e.amount < 0).reduce((a, e) => a + e.amount, 0);
+  const wilt = lost ? lost / (lost + earned) : 0;
+  const mood = !lost ? 'Healthy. Nothing missed this week.' : wilt < 0.5 ? 'A little dry. Missed things this week cost it some leaves.' : 'Wilting. Missed things are costing more than you earn. Finish today to bring it back.';
+  const next = STAGES[stage + 1];
+  return `${header('Grow')}
+  <section class="card grow-card">
+    ${treeSvg({ growth: (li.level - g.MIN_LEVEL + li.pct) / (g.MAX_LEVEL - g.MIN_LEVEL), wilt, blossoms: li.level >= BLOSSOM_AT, embers: li.level >= EMBER_AT, label: `Your tree: ${STAGES[stage][1]}, level ${li.level}. ${mood}` })}
+    <p class="tier lg">${esc(STAGES[stage][1])}</p>
+    ${bar(li.pct, 'xpbar')}
+    <p class="muted">${li.need ? `${li.into} / ${li.need} XP to level ${li.level + 1}` : 'Fully grown'}${next ? ` · next stage at level ${next[0]}: ${esc(next[1])}` : ''}</p>
+  </section>
+  <section class="sec"><h2>This week</h2>
+    <ul class="plain"><li><span>Earned</span><b class="xp">+${earned}</b></li><li><span>Lost to misses</span><b class="${lost ? 'bad' : 'muted'}">−${lost}</b></li></ul>
+    <p class="${wilt >= 0.5 ? 'bad' : 'muted'}">${mood}</p></section>
+  <section class="sec"><h2>Stages</h2><ol class="ladder stages">${STAGES.map(([min, name], i) => `<li class="${i === stage ? 'cur' : i < stage ? 'past' : ''}"><span><b>${name}</b><small>Level ${min}${min === BLOSSOM_AT ? ' · blossoms' : min === EMBER_AT ? ' · glowing embers' : ''}</small></span>${i === stage ? '<span class="pill">Now</span>' : i < stage ? icon('check') : ''}</li>`).reverse().join('')}</ol>
+    <p class="fine">Every XP grows it. Missed habits and overdue to-dos take XP away and wilt the leaves.</p></section>`;
 }
 
 // ---------- Health ----------
@@ -427,7 +453,7 @@ function sheetWrap(title, body, closeAction = 'close') {
     <h2 id="sheet-h">${title}</h2><span class="icon-btn" aria-hidden="true"></span></header><div class="sheet-body">${body}</div></div>`;
 }
 const SHEETS = { habit: habitSheet, goal: goalSheet, food: foodSheet, workout: workoutSheet, journal: journalSheet, focus: focusSheet, breathe: breatheSheet, affirm: affirmSheet, coach: coachSheet, quit: quitSheet, settings: settingsSheet };
-const VIEWS = { today: todayView, progress: progressView, health: healthView, mind: mindView, rank: rankView };
+const VIEWS = { today: todayView, grow: growView, progress: progressView, health: healthView, mind: mindView, rank: rankView };
 
 // ---------- render ----------
 function render() {
@@ -512,7 +538,11 @@ const A = {
   task: (d) => {
     const t = s.tasks.find((x) => x.id === d.id); if (!t) return;
     if (t.doneAt) { t.doneAt = null; const day = t.doneDate; t.doneDate = null; gain(() => -revoke(s, 'task', t.id, day)); }
-    else { t.doneDate = ui.day; t.doneAt = new Date().toISOString(); gain(() => award(s, 'task', t.id, g.XP.task, ui.day)); }
+    else {
+      t.doneDate = ui.day; t.doneAt = new Date().toISOString();
+      s.xp = s.xp.filter((e) => !(e.source === 'miss' && e.refId === t.id && e.date >= t.doneDate)); // done on a past day: those days weren't missed
+      gain(() => award(s, 'task', t.id, g.XP.task, ui.day));
+    }
   },
   'task-del': (d) => { const t = s.tasks.find((x) => x.id === d.id); s.tasks = s.tasks.filter((x) => x !== t); gain(() => (t?.doneAt ? -revoke(s, 'task', t.id) : 0)); },
   'habit-del': (d) => { if (!armed('del-habit')) return; const h = s.habits.find((x) => x.id === d.id); if (h) h.archived = true; close(); commit(); toast('Habit deleted. Its XP stays.'); },
@@ -703,12 +733,20 @@ document.addEventListener('keydown', (e) => {
 addEventListener('hashchange', () => { if (ui.run) stopRun(); render(); });
 // new day while the app was open or in the background
 let lastToday = dkey();
+function settle() {
+  const before = levelInfo(totalXp(s)).level, lost = g.settleMisses(s);
+  try { save(s); } catch { /* commit() reports a full phone on the next change */ }
+  if (!lost) return;
+  const after = levelInfo(totalXp(s)).level;
+  toast(`Missed habits and to-dos cost ${lost} XP${after < before ? `. Down to level ${after}` : ''}.`, 'bad');
+}
 function rollover() {
   const t = dkey();
-  if (t !== lastToday) { if (ui.day === lastToday) ui.day = t; if (ui.healthDay === lastToday) ui.healthDay = t; lastToday = t; render(); }
+  if (t !== lastToday) { settle(); if (ui.day === lastToday) ui.day = t; if (ui.healthDay === lastToday) ui.healthDay = t; lastToday = t; render(); }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollover(); tick(); } });
 setInterval(() => { rollover(); tick(); }, 1000);
 
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js');
 render();
+settle();

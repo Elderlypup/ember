@@ -286,7 +286,7 @@ test('@a11y every screen passes axe (serious and critical)', async ({ page }) =>
   s.goals = [{ id: 'g1', title: 'Run a 10k', targetDate: '', progress: 30, doneAt: null }];
   s.quits = [{ id: 'q1', name: 'Vaping', startAt: new Date().toISOString(), relapses: [] }];
   await open(page, s);
-  for (const h of ['#today', '#progress', '#health', '#mind', '#rank', '#today/habit/h-run', '#progress/goal/new', '#health/food', '#mind/journal', '#mind/focus', '#mind/breathe', '#mind/coach', '#mind/quit', '#today/settings']) {
+  for (const h of ['#today', '#grow', '#progress', '#health', '#mind', '#rank', '#today/habit/h-run', '#progress/goal/new', '#health/food', '#mind/journal', '#mind/focus', '#mind/breathe', '#mind/coach', '#mind/quit', '#today/settings']) {
     await page.goto(`/${h}`);
     await page.waitForTimeout(300);
     await axe(page);
@@ -306,4 +306,22 @@ test('F02-H2 reminder time exports as a calendar file', async ({ page }) => {
   const text = (await import('node:fs')).readFileSync(await d.path(), 'utf8');
   expect(text).toContain('T073000');
   expect(text).toContain('SUMMARY:🏃 Run');
+});
+
+test('F15-H1 missed days cost XP on open, the tree wilts, filling the day in earns it back', async ({ page }) => {
+  const s0 = seeded(); s0.profile.penaltyFrom = g.addDays(today, -2);
+  g.award(s0, 'habit', 'h-run', 200, g.addDays(today, -5), 'tag-fit');
+  await open(page, s0);
+  // two days x (Run 30 + Drink water 10)
+  await expect(page.getByText('Missed habits and to-dos cost 80 XP')).toBeVisible();
+  expect(xpOf(await stored(page))).toBe(120);
+  await page.getByRole('link', { name: 'Grow' }).click();
+  await expect(page.getByRole('img', { name: /Your tree: Sprout, level 52\. A little dry/ })).toBeVisible();
+  await expect(page.getByText('−80')).toBeVisible();
+  await page.getByRole('link', { name: 'Today' }).click();
+  await page.getByRole('button', { name: g.parseKey(g.addDays(today, -1)).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) }).click();
+  await page.getByRole('button', { name: 'Mark done: Run' }).click();
+  expect(xpOf(await stored(page))).toBe(180); // the miss is gone and the habit pays
+  await page.reload();
+  expect(xpOf(await stored(page))).toBe(180); // not charged again
 });

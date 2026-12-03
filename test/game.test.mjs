@@ -102,3 +102,50 @@ test('reminder calendar: one event per habit with a time, escaped, right repeat 
   assert.match(ics, /RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR/);
   assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
 });
+
+test('missed habits cost their XP, only from penaltyFrom, and filling the day in takes it back', () => {
+  const s = fresh(); s.profile.penaltyFrom = '2026-11-30';
+  const h = habit({ xp: 20 }); s.habits = [h];
+  assert.equal(g.settleMisses(s, '2026-12-03'), 60); // Nov 30, Dec 1, Dec 2; today not yet; earlier days never
+  assert.equal(g.settleMisses(s, '2026-12-03'), 0); // idempotent
+  assert.equal(g.totalXp(s), -60);
+  assert.equal(g.levelInfo(g.totalXp(s)).level, 50);
+  assert.equal(g.overallStreak(s, '2026-12-03'), 0); // losses don't count as streak days
+  g.tapHabit(s, h, '2026-12-01');
+  assert.equal(g.totalXp(s), -40 + 20);
+  g.tapHabit(s, h, '2026-12-01'); // undo: the miss comes back on the next settle
+  assert.equal(g.settleMisses(s, '2026-12-03'), 20);
+  assert.equal(g.totalXp(s), -60);
+});
+
+test('some-days habits only miss scheduled days; weekly habits miss per short session at week end', () => {
+  const s = fresh(); s.profile.penaltyFrom = '2026-11-23';
+  const mwf = habit({ id: 'a', xp: 10, schedule: { type: 'days', days: [1, 3, 5] } });
+  const wk = habit({ id: 'b', xp: 5, schedule: { type: 'weekly', days: [], perWeek: 3 } });
+  s.habits = [mwf, wk];
+  g.tapHabit(s, wk, '2026-11-24');
+  // Week of Nov 23: M W F missed (30) + weekly 2 short (10). Dec 3 is Thu: Nov 30 + Dec 2 missed (20). Current week not judged yet.
+  assert.equal(g.settleMisses(s, '2026-12-03'), 30 + 10 + 20);
+  g.tapHabit(s, wk, '2026-11-25'); // filling the past week in shrinks its penalty
+  assert.equal(g.settleMisses(s, '2026-12-03'), 5);
+  assert.equal(g.totalXp(s), -30 - 5 - 20 + 10);
+});
+
+test('overdue to-dos lose XP each day until done', () => {
+  const s = fresh(); s.profile.penaltyFrom = '2026-11-01';
+  s.tasks = [{ id: 't', title: 'Call mum', date: '2026-12-01', doneAt: null, doneDate: null },
+    { id: 'u', title: 'Done late', date: '2026-11-28', doneAt: 'x', doneDate: '2026-11-30' }];
+  assert.equal(g.settleMisses(s, '2026-12-03'), 2 * g.XP.task + 2 * g.XP.task);
+});
+
+test('tree grows with level, wilts with misses, keeps its shape', async () => {
+  const { treeSvg, stageOf } = await import('../js/tree.js');
+  const count = (svg, g_) => (svg.match(new RegExp(`<g class="${g_}"[^>]*>(.*?)</g>`))[1].match(/<(line|circle)/g) || []).length;
+  const small = treeSvg({ growth: 0 }), big = treeSvg({ growth: 1 });
+  assert.ok(count(small, 'wood') <= 4);
+  assert.ok(count(big, 'wood') > 100);
+  assert.equal(treeSvg({ growth: 0.5 }), treeSvg({ growth: 0.5 }));
+  const dry = treeSvg({ growth: 1, wilt: 1 });
+  assert.ok(count(dry, 'fallen') > 0 && count(dry, 'leaves') < count(big, 'leaves'));
+  assert.deepEqual([stageOf(50), stageOf(64), stageOf(65), stageOf(99)], [0, 2, 3, 7]);
+});

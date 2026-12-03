@@ -209,6 +209,7 @@ button.banner { width: 100%; text-align: start; align-items: center; color: inhe
 .ladder { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
 .ladder li { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); }
 .ladder li > span:nth-child(2) { flex: 1; display: grid; }
+.stages li > span:first-child { flex: 1; display: grid; }
 .ladder small { color: var(--text-muted); }
 .ladder li.cur { border-color: var(--accent); }
 .ladder li:not(.cur):not(.past) .gem { opacity: .4; }
@@ -286,6 +287,16 @@ button.banner { width: 100%; text-align: start; align-items: center; color: inhe
 .tabbar[hidden] { display: none; }
 .tabbar a { flex: 1; max-width: 110px; min-height: 52px; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--text-muted); text-decoration: none; font-size: 11px; font-weight: 600; border-radius: var(--r-md); }
 .tabbar a[aria-current=page] { color: var(--accent); }
+
+/* grow */
+.grow-card { display: grid; gap: var(--s2); justify-items: center; text-align: center; }
+.grow-card .bar { width: 100%; }
+.tree { width: 100%; height: auto; max-height: 360px; }
+.tree .wood { stroke: color-mix(in srgb, #7a4a2a 80%, var(--text) 20%); }
+.tree .ground { fill: color-mix(in srgb, var(--success) 25%, var(--surface)); }
+.tree .fallen { fill: #9a6a32; opacity: .8; }
+.tree .blossom { fill: #ffb3c7; }
+.tree .ember { fill: var(--accent); filter: drop-shadow(0 0 3px var(--accent)); }
 
 /* toast + celebration */
 .toast { position: fixed; left: 50%; bottom: calc(var(--tabbar) + var(--safe-b) + var(--s5)); transform: translate(-50%, 20px); z-index: 40; padding: var(--s3) var(--s5); border-radius: var(--r-pill); background: var(--text); color: var(--bg); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity var(--base), transform var(--base) var(--ease); max-width: calc(100% - 32px); text-align: center; }

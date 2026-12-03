@@ -1,3 +1,5 @@
+import { dkey } from './game.js';
+
 // One JSON document in localStorage. One user, small data.
 // shortcut: localStorage caps near 5 MB, move to IndexedDB if journal text ever gets close.
 const KEY = 'ember.v1';
@@ -5,7 +7,7 @@ const KEY = 'ember.v1';
 export function fresh() {
   return {
     v: 1,
-    profile: { name: '', createdAt: new Date().toISOString(), onboarded: false, kcalTarget: 2200, macros: { c: 250, f: 70, p: 150 }, apiKey: '', lastBackup: null },
+    profile: { name: '', createdAt: new Date().toISOString(), onboarded: false, kcalTarget: 2200, macros: { c: 250, f: 70, p: 150 }, apiKey: '', lastBackup: null, penaltyFrom: dkey() },
     tags: [], habits: [], logs: {}, tasks: [], goals: [], quits: [], journal: [], focus: [],
     foods: [], routines: [], workouts: [], coach: [], xp: [],
     active: { focus: null, workout: null },
